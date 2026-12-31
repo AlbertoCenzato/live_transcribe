@@ -67,6 +67,8 @@ class Transcriber:
         )
         return text[0].strip()
 
+    transcribe_final = transcribe
+
 
 def rms(chunk: np.ndarray) -> float:
     return float(np.sqrt(np.mean(chunk.astype(np.float32) ** 2)))
@@ -92,7 +94,7 @@ def next_chunk(audio: queue.Queue) -> np.ndarray:
         sys.exit("\nThe microphone stopped sending audio.")
 
 
-def listen(audio: queue.Queue, transcribe: Callable[[list[np.ndarray]], str]) -> None:
+def listen(audio: queue.Queue, transcriber) -> None:
     print("Measuring background noise, stay quiet...", file=sys.stderr)
     levels = sorted(rms(next_chunk(audio)) for _ in range(CALIBRATION_CHUNKS))
     # A low percentile, so talking during calibration does little harm.
@@ -122,12 +124,12 @@ def listen(audio: queue.Queue, transcribe: Callable[[list[np.ndarray]], str]) ->
 
         if silent_run >= END_SILENCE_CHUNKS:
             if loud_count >= MIN_LOUD_CHUNKS:
-                show_final(transcribe(phrase))
+                show_final(transcriber.transcribe_final(phrase))
             phrase = []
         elif len(phrase) >= MAX_PHRASE_CHUNKS:
             tail = range(len(phrase) - SPLIT_SEARCH_CHUNKS, len(phrase))
             cut = min(tail, key=lambda i: rms(phrase[i]))
-            show_final(transcribe(phrase[:cut]))
+            show_final(transcriber.transcribe_final(phrase[:cut]))
             phrase = phrase[cut:]
             loud_count = sum(rms(c) > threshold for c in phrase)
             refreshed_at = 0
@@ -139,11 +141,11 @@ def listen(audio: queue.Queue, transcribe: Callable[[list[np.ndarray]], str]) ->
             and audio.empty()  # catch up on recorded audio first
         ):
             refreshed_at = len(phrase)
-            show_live(transcribe(phrase))
+            show_live(transcriber.transcribe(phrase))
 
 
 def make_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Live microphone transcription on the CPU")
+    parser = argparse.ArgumentParser(description="Live microphone transcription")
     parser.add_argument(
         "--language",
         choices=LANGUAGES,
@@ -178,7 +180,7 @@ def run(load_transcriber: Callable) -> None:
             stream_callback=on_audio,
         )
         try:
-            listen(audio, transcriber.transcribe)
+            listen(audio, transcriber)
         finally:
             stream.close()
     except OSError as error:

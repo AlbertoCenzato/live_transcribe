@@ -49,7 +49,7 @@ options = [
 for file in NATIVE.iterdir():
     if file.suffix == ".json":
         options.append(f"--add-data={file}:{NATIVE_TARGET}")
-    elif "vulkan" not in file.name:  # 41 MB of GPU code that is never used
+    else:
         options.append(f"--add-binary={file}:{NATIVE_TARGET}")
 
 PyInstaller.__main__.run(options)
